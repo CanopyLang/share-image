@@ -1,0 +1,89 @@
+module ShareImage exposing
+    ( Outcome(..)
+    , image
+    )
+
+{-| Share a native image to other apps via the system share sheet — the
+`canopy/share-image` capability.
+
+Distinct from `canopy/share` (the Web Share API binding for text / urls / `canopy/file`
+files): this package shares a NATIVE image handle — the same `Int` a `canopy/image`
+`ImageHandle` carries (see `Image.handleToInt`). The host bakes the blob's pixels to a
+cache file, wraps it in a `FileProvider` `content://` uri (so other apps get a grantable
+read permission, never a raw `file://`), and launches an `Intent.ACTION_SEND` chooser.
+Pixels never cross the ABI — only the int handle goes out in `argsJson`; the host reads
+the blob from the shared `BlobRegistry` via the Bitmap bridge.
+
+It is a one-shot async `Cmd` — a `Task` over `Native.Module.call "ShareImage"`, exactly
+like `Image.encodeToFile` is a `Task` over `Native.Module.call "Image"`. There is no
+`subscription`, so this is an ordinary module, not an `effect module`. The host module is
+`com.canopyhost.modules.ShareImageModule` (Android) / the iOS `ShareImage` `NativeModule`.
+
+    import Image
+    import Native.Module as NM
+    import ShareImage
+
+    type Msg
+        = Shared (Result NM.Error ShareImage.Outcome)
+
+    -- share a decoded/processed handle to any installed app:
+    ShareImage.image (Image.handleToInt handle) Shared
+
+The `Task` resolves once the chooser has been presented and dismissed. Because Android
+does not reliably report which app (or whether the user) completed the share, the
+`Outcome` distinguishes only `Presented` (the chooser was shown) from `Dismissed` (the
+user backed out before picking) where the platform reports it; treat both as success.
+
+@docs Outcome
+@docs image
+
+-}
+
+import Json.Decode as Decode
+import Json.Encode as Encode
+import Native.Module as NM
+import Task
+
+
+{-| What the share sheet did. Android can only reliably report that the chooser was shown;
+on API 22+ a `ChooserReceiver` lets the host learn the picked component, surfaced as
+`Presented`. `Dismissed` is reported when the platform signals the user backed out. Treat
+both as a non-error result. -}
+type Outcome
+    = Presented
+    | Dismissed
+
+
+{-| Share the native image behind `handle` to other apps via the system chooser. Resolves
+with an `Outcome` once the sheet is presented (and dismissed where the platform reports
+it), or fails with an `NM.Error`. The handle is NOT consumed — release it yourself when
+done. `handle` is the raw int behind a `canopy/image` `ImageHandle` (`Image.handleToInt`).
+
+    ShareImage.image (Image.handleToInt handle) Shared
+
+-}
+image : Int -> (Result NM.Error Outcome -> msg) -> Cmd msg
+image handle toMsg =
+    NM.call "ShareImage"
+        "image"
+        (Encode.object [ ( "image", Encode.int handle ) ])
+        outcomeDecoder
+        |> Task.attempt toMsg
+
+
+
+-- DECODERS (internal)
+
+
+outcomeDecoder : Decode.Decoder Outcome
+outcomeDecoder =
+    Decode.field "outcome" Decode.string
+        |> Decode.andThen
+            (\s ->
+                case s of
+                    "dismissed" ->
+                        Decode.succeed Dismissed
+
+                    _ ->
+                        Decode.succeed Presented
+            )
