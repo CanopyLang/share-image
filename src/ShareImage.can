@@ -7,8 +7,9 @@ module ShareImage exposing
 `canopy/share-image` capability.
 
 Distinct from `canopy/share` (the Web Share API binding for text / urls / `canopy/file`
-files): this package shares a NATIVE image handle — the same `Int` a `canopy/image`
-`ImageHandle` carries (see `Image.handleToInt`). The host bakes the blob's pixels to a
+files): this package shares a NATIVE image handle — a `Native.Blob.Image`, the type every
+image producer returns (`Image.decode`, `Photos.pick`, `RestoreEngine.process`, …). The host
+bakes the blob's pixels to a
 cache file, wraps it in a `FileProvider` `content://` uri (so other apps get a grantable
 read permission, never a raw `file://`), and launches an `Intent.ACTION_SEND` chooser.
 Pixels never cross the ABI — only the int handle goes out in `argsJson`; the host reads
@@ -19,7 +20,6 @@ like `Image.encodeToFile` is a `Task` over `Native.Module.call "Image"`. There i
 `subscription`, so this is an ordinary module, not an `effect module`. The host module is
 `com.canopyhost.modules.ShareImageModule` (Android) / the iOS `ShareImage` `NativeModule`.
 
-    import Image
     import Native.Module as NM
     import ShareImage
 
@@ -27,7 +27,7 @@ like `Image.encodeToFile` is a `Task` over `Native.Module.call "Image"`. There i
         = Shared (Result NM.Error ShareImage.Outcome)
 
     -- share a decoded/processed handle to any installed app:
-    ShareImage.image (Image.handleToInt handle) Shared
+    ShareImage.image picture Shared
 
 The `Task` resolves once the chooser has been presented and dismissed. Because Android
 does not reliably report which app (or whether the user) completed the share, the
@@ -41,6 +41,7 @@ user backed out before picking) where the platform reports it; treat both as suc
 
 import Json.Decode as Decode
 import Json.Encode as Encode
+import Native.Blob as Blob
 import Native.Module as NM
 import Task
 
@@ -54,19 +55,19 @@ type Outcome
     | Dismissed
 
 
-{-| Share the native image behind `handle` to other apps via the system chooser. Resolves
+{-| Share a native image to other apps via the system chooser. Resolves
 with an `Outcome` once the sheet is presented (and dismissed where the platform reports
-it), or fails with an `NM.Error`. The handle is NOT consumed — release it yourself when
-done. `handle` is the raw int behind a `canopy/image` `ImageHandle` (`Image.handleToInt`).
+it), or fails with an `NM.Error`. The image is NOT consumed — release it yourself
+(`Native.Blob.release`) when done.
 
-    ShareImage.image (Image.handleToInt handle) Shared
+    ShareImage.image picture Shared
 
 -}
-image : Int -> (Result NM.Error Outcome -> msg) -> Cmd msg
-image handle toMsg =
+image : Blob.Image -> (Result NM.Error Outcome -> msg) -> Cmd msg
+image picture toMsg =
     NM.call "ShareImage"
         "image"
-        (Encode.object [ ( "image", Encode.int handle ) ])
+        (Encode.object [ ( "image", Encode.int (Blob.toInt picture) ) ])
         outcomeDecoder
         |> Task.attempt toMsg
 

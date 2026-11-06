@@ -3,7 +3,7 @@
     "name": "canopy/share-image",
     "summary": "Share a native image handle to other apps via the system share sheet (Intent.ACTION_SEND + FileProvider) — pixels stay native, only an opaque handle crosses into Canopy",
     "license": "BSD-3-Clause",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "exposed-modules": [
         "ShareImage"
     ],
@@ -11,9 +11,9 @@
     "dependencies": {
         "canopy/core": "1.0.0 <= v < 2.0.0",
         "canopy/json": "1.0.0 <= v < 2.0.0",
-        "canopy/native": "0.1.0 <= v < 1.0.0"
+        "canopy/native": "0.2.0 <= v < 1.0.0"
     },
     "test-dependencies": {
-        "canopy/test": "1.0.0 <= v < 3.0.0"
+        "canopy/test": "3.0.0 <= v < 4.0.0"
     }
 }
